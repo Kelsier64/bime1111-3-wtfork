@@ -17,6 +17,7 @@ RestaurantPanel::RestaurantPanel(const RestaurantData& data, int pageSize,
     addComponent(std::make_unique<CommandBar>(feedback, color,
         std::initializer_list<std::string_view>{
             "ID / open ID  Menu    n / p  Pages    show 8  Page size    history  Orders",
-            "help  Commands    q  Quit    fee 30  Max fee    rating 4.5  Min rating    sort fee    clear  Filters"
+            "fee 30  Max fee    rating 4.5  Min rating    sort fee  Sort    clear  Filters",
+            "spin  Food spinner    help  Commands    q  Quit"
         }, "Browse > "));
 }

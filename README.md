@@ -26,7 +26,7 @@ cmake --build build
 
 WSL Ubuntu 要安裝 CMake 和 gtest：`sudo apt install cmake libgtest-dev`。
 
-Windows 使用者請先在 PowerShell 或 cmd 執行 `chcp 65001`，再執行 `./main.exe`，讓中文與框線以 UTF-8 正確顯示。`--no-color` 關閉 ANSI 色彩，`--no-clear` 關閉清畫面。若用管線擷取純文字輸出，請同時使用這兩個選項。建議終端機寬度至少 80 欄。
+Windows 使用者請先在 PowerShell 或 cmd 執行 `chcp 65001`，再執行 `./main.exe`，讓中文與框線以 UTF-8 正確顯示。`--no-color` 關閉 ANSI 色彩，`--no-clear` 關閉清畫面。若用管線擷取純文字輸出，請同時使用這兩個選項。建議終端機寬度至少 80 欄；手機菜單的 QR 碼頁面最高約 45 行，請把視窗拉到至少 45 行高，否則 QR 碼上半部會被捲走而無法掃描。指令不分大小寫（例如 `QR`、`PAY`），只有 `#` 後面的備註會保留原本的大小寫。
 
 ## 操作方式
 

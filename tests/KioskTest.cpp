@@ -136,7 +136,10 @@ TEST_F(KioskTest, AddsUndoesAndPaysForItemsBeforeReturningToRestaurants) {
     EXPECT_NE(receipt.find("1 \xC3\x97 Soup"), std::string::npos);
     EXPECT_NE(receipt.find("Note: no cilantro"), std::string::npos);
     EXPECT_NE(receipt.find("Total paid"), std::string::npos);
-    EXPECT_NE(receipt.find("$95"), std::string::npos);
+    // Items cost $95; restaurant 101 adds a $20 delivery fee.
+    EXPECT_NE(receipt.find("Delivery fee"), std::string::npos);
+    EXPECT_NE(receipt.find("$20"), std::string::npos);
+    EXPECT_NE(receipt.find("$115", receipt.find("Total paid")), std::string::npos);
     EXPECT_NE(receipt.find("Thank you"), std::string::npos);
 
     ASSERT_TRUE(kiosk.handle("pay"));
@@ -224,6 +227,44 @@ TEST_F(KioskTest, PhoneMenuReturnsToTheSameCartAndSupportsQuit) {
     EXPECT_FALSE(kiosk.handle("q"));
 }
 
+TEST_F(KioskTest, PhoneMenuExplainsHowToGoBackOnOtherInput) {
+    ASSERT_TRUE(kiosk.handle("open 101"));
+    ASSERT_TRUE(kiosk.handle("A1"));
+    ASSERT_TRUE(kiosk.handle("qr"));
+    for (const auto* ignored : {"A1", "pay", "help", "hello world"}) {
+        SCOPED_TRACE(ignored);
+        ASSERT_TRUE(kiosk.handle(ignored));
+        EXPECT_EQ(app.page(), DeliveryApp::Page::Qr);
+        EXPECT_EQ(kiosk.message(), "Press Enter or type b to go back to the menu.");
+        EXPECT_NE(render(app).find("Press Enter or type b to go back to the menu."),
+                  std::string::npos);
+    }
+    EXPECT_EQ(app.session().cart().itemCount(), 1);
+    ASSERT_TRUE(kiosk.handle("b"));
+    EXPECT_EQ(app.page(), DeliveryApp::Page::Menu);
+    EXPECT_EQ(kiosk.message(), "Back to menu. Your cart is saved.");
+}
+
+TEST_F(KioskTest, CommandsIgnoreCaseButNotesKeepIt) {
+    ASSERT_TRUE(kiosk.handle("SORT FEE"));
+    EXPECT_EQ(kiosk.message(), "Sorted by fee.");
+    ASSERT_TRUE(kiosk.handle("Open 101"));
+    ASSERT_EQ(app.page(), DeliveryApp::Page::Menu);
+    ASSERT_TRUE(kiosk.handle("a1x2 #No Cilantro"));
+    ASSERT_EQ(app.session().cart().lines().size(), 1u);
+    EXPECT_EQ(app.session().cart().lines()[0].note, "No Cilantro");
+    ASSERT_TRUE(kiosk.handle("QR"));
+    EXPECT_EQ(app.page(), DeliveryApp::Page::Qr);
+    ASSERT_TRUE(kiosk.handle("B"));
+    EXPECT_EQ(app.page(), DeliveryApp::Page::Menu);
+    ASSERT_TRUE(kiosk.handle("PAY"));
+    EXPECT_EQ(app.page(), DeliveryApp::Page::Receipt);
+    ASSERT_TRUE(kiosk.handle(""));
+    ASSERT_TRUE(kiosk.handle("HISTORY"));
+    EXPECT_EQ(app.page(), DeliveryApp::Page::History);
+    EXPECT_FALSE(kiosk.handle("Q"));
+}
+
 TEST(KioskMenuTest, TooLargePhoneMenusKeepTheMenuOpen) {
     // 800 bytes fit a QR code wider than the screen; 3000 exceed the encoder's capacity.
     for (const auto nameLength : {800, 3000}) {
@@ -239,7 +280,7 @@ TEST(KioskMenuTest, TooLargePhoneMenusKeepTheMenuOpen) {
 }
 
 TEST(KioskMenuTest, PaginatesLongMenusWhileKeepingTheCartVisible) {
-    DeliveryApp app({{101, "Cafe", 0, 45}});
+    DeliveryApp app({{101, "Cafe", 0, 45}}, 8);
     Kiosk kiosk(app, [](int) {
         std::vector<MenuItem> items;
         for (int i = 1; i <= 15; ++i)
@@ -342,7 +383,7 @@ TEST_F(KioskTest, RecordsHistoryNewestFirstAndOpensOrderDetailsByCode) {
     EXPECT_NE(detail.find("2 \xC3\x97 Rice"), std::string::npos);
     EXPECT_NE(detail.find("1 \xC3\x97 Soup"), std::string::npos);
     EXPECT_NE(detail.find("Note: no cilantro"), std::string::npos);
-    EXPECT_NE(detail.find("$95"), std::string::npos);
+    EXPECT_NE(detail.find("$115", detail.find("Total paid")), std::string::npos);
 
     ASSERT_TRUE(kiosk.handle("b"));
     EXPECT_EQ(app.page(), DeliveryApp::Page::History);

@@ -57,6 +57,21 @@ int minimumRating(const std::string& token) {
     throw std::invalid_argument(hint);
 }
 
+// Commands are case-insensitive; order notes after '#' keep their case, so
+// order lines are never lowercased as a whole.
+std::string lowercase(std::string text) {
+    for (char& ch : text) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    return text;
+}
+
+// The command word of a line that holds exactly one word, lowercased; otherwise empty.
+std::string singleCommand(const std::string& line) {
+    std::istringstream input(line);
+    std::string command, extra;
+    input >> command;
+    return input >> extra ? std::string() : lowercase(command);
+}
+
 std::string join(const std::vector<std::string>& parts, const char* separator) {
     std::string result;
     for (const auto& part : parts) result += (result.empty() ? "" : separator) + part;
@@ -95,6 +110,7 @@ bool Kiosk::handle(const std::string& line) {
     std::istringstream input(line);
     std::string command, extra;
     input >> command;
+    command = lowercase(command);
     const bool single = !(input >> extra);
     if (single && command == "q") return false;
 
@@ -114,6 +130,9 @@ bool Kiosk::handle(const std::string& line) {
     } else if (app_.page() == DeliveryApp::Page::Qr) {
         if (command.empty() || (single && command == "b")) {
             app_.showPage(DeliveryApp::Page::Menu);
+            app_.setMessage("Back to menu. Your cart is saved.");
+        } else {
+            app_.setMessage("Press Enter or type b to go back to the menu.", Style::Warning);
         }
     } else if (app_.page() == DeliveryApp::Page::Spin) {
         if (single && command == "b") { app_.showPage(DeliveryApp::Page::Restaurants); app_.setMessage("Back to restaurants."); }
@@ -180,13 +199,13 @@ bool Kiosk::handle(const std::string& line) {
             (app_.page() == DeliveryApp::Page::Restaurants ||
              app_.page() == DeliveryApp::Page::Menu ||
              app_.page() == DeliveryApp::Page::History)) {
-            handleShowCommand(line);
+            handleShowCommand(lowercase(line));
         } else if (app_.page() == DeliveryApp::Page::Menu) {
             handleMenuCommand(line, command, single);
         } else if (app_.page() == DeliveryApp::Page::History) {
-            handleHistoryCommand(line);
+            handleHistoryCommand(lowercase(line));
         } else {
-            handleRestaurantCommand(line);
+            handleRestaurantCommand(lowercase(line));
         }
     }
     return true;
@@ -194,7 +213,7 @@ bool Kiosk::handle(const std::string& line) {
 
 void Kiosk::run(std::istream& in, std::ostream& out, bool clearScreen) {
     while (true) {
-        out << "\x1B[2J\x1B[H";
+        if (clearScreen) out << "\x1B[2J\x1B[H";
         app_.render(out);
         out << std::flush;
         std::string line;
@@ -207,7 +226,8 @@ void Kiosk::run(std::istream& in, std::ostream& out, bool clearScreen) {
             out << "Bye!\n";
             return;
         }
-        if (app_.page() == DeliveryApp::Page::Spin && line == "start" && !app_.spinChoices().empty())
+        if (app_.page() == DeliveryApp::Page::Spin && singleCommand(line) == "start" &&
+            !app_.spinChoices().empty())
             animateSpin(out, clearScreen);
     }
 }
@@ -233,7 +253,6 @@ void Kiosk::refreshSpinChoices() {
 }
 
 void Kiosk::animateSpin(std::ostream& out, bool clearScreen) {
-    (void)clearScreen;
     const auto& choices = app_.spinChoices();
     const int winner = app_.spinResult();
     if (winner < 0 || choices.empty()) return;
@@ -241,11 +260,14 @@ void Kiosk::animateSpin(std::ostream& out, bool clearScreen) {
     std::uniform_int_distribution<int> pick(0, static_cast<int>(choices.size() - 1));
     for (int frame = 0; frame < 18; ++frame) {
         app_.setSpinResult(frame == 17 ? winner : pick(rng));
+        // Without clearing, start each frame on a new line after the last prompt.
         if (clearScreen) out << "\x1B[2J\x1B[H";
+        else if (frame > 0) out << '\n';
         app_.render(out);
         out << std::flush;
         std::this_thread::sleep_for(std::chrono::milliseconds(70 + frame * 12));
     }
+    if (!clearScreen) out << '\n';
     app_.setMessage("Type the highlighted dish code to add it to your cart.", Style::Success);
 }
 
